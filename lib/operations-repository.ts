@@ -12,7 +12,7 @@ import { createOperationsWorkspace, journalSchema, workspaceSchema, type Workspa
  * concurrent sessions from silently overwriting each other. Server actions call
  * this repository after validating their input.
  */
-const kinds = ["jobs", "invoices", "expenses", "advances", "bills", "accounts", "journals", "registers", "company", "savedReports", "reconciliations", "parties"] as const
+const kinds = ["jobs", "invoices", "expenses", "advances", "bills", "accounts", "journals", "registers", "company", "savedReports", "reconciliations", "parties", "documentRecords"] as const
 type Kind = (typeof kinds)[number]
 let database: DatabaseSync | undefined
 
@@ -60,7 +60,7 @@ export function readOperationsWorkspace() {
     const meta = db.prepare("SELECT revision FROM workspace_meta WHERE id = 1").get()
     if (typeof meta?.revision !== "number") throw new Error("Workspace revision is unavailable")
     const records: Record<Kind, unknown[]> = {
-      jobs: [], invoices: [], expenses: [], advances: [], bills: [], accounts: [], journals: [], registers: [], company: [], savedReports: [], reconciliations: [], parties: [],
+      jobs: [], invoices: [], expenses: [], advances: [], bills: [], accounts: [], journals: [], registers: [], company: [], savedReports: [], reconciliations: [], parties: [], documentRecords: [],
     }
     for (const row of db.prepare("SELECT kind, payload FROM workspace_records ORDER BY kind, position").all()) {
       if (!isKind(row.kind) || typeof row.payload !== "string") throw new Error("Workspace record is invalid")

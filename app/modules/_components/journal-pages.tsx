@@ -5,7 +5,8 @@ import { PlusIcon, TrashIcon } from "@phosphor-icons/react"
 import { useOperationsWorkspace } from "@/components/operations-workspace-provider"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { numberPrefixes, journalSchema, money, nextId, today, type Journal, type Workspace } from "@/lib/operations-workspace"
+import { numberPrefixes, journalSchema, money, nextId, today, type Journal } from "@/lib/operations-workspace"
+import { postedBalances, sumMoney } from "@/lib/operations-analytics"
 import { PageHeading, StatStrip, Register, StatusBadge, DetailSheet, DetailList, FormDialog, FormField, selectClass } from "./register-ui"
 
 type LineInput = { key: number, account: string, side: "Debit" | "Credit", amount: string }
@@ -112,31 +113,17 @@ export function JournalsPage() {
   </div>
 }
 
-function accountBalances(workspace: Workspace, through: string) {
-  const posted = workspace.journals.filter((journal) => journal.status === "Posted" && (!through || journal.date <= through))
-  return workspace.accounts.map((account) => {
-    let debit = 0, credit = 0
-    for (const journal of posted) for (const line of journal.lines) {
-      if (line.account === account.id) {
-        if (line.side === "Debit") debit += line.amount
-        else credit += line.amount
-      }
-    }
-    return { ...account, debit, credit, balance: debit - credit }
-  })
-}
-
 export function FinancialStatementPage({ profit = false, tax = false }: { profit?: boolean, tax?: boolean }) {
   const { workspace } = useOperationsWorkspace()
   const [through, setThrough] = useState("")
   const [selected, setSelected] = useState<string | null>(null)
-  const all = accountBalances(workspace, through)
+  const all = postedBalances(workspace, "", through)
   const rows = all.filter((item) => (item.debit !== 0 || item.credit !== 0) &&
     (!tax || item.name === "Taxes Payable") && (!profit || ["revenue", "direct-costs", "operating-expenses"].includes(item.group)))
-  const debit = rows.reduce((total, item) => total + item.debit, 0)
-  const credit = rows.reduce((total, item) => total + item.credit, 0)
-  const revenue = rows.filter((item) => item.group === "revenue").reduce((total, item) => total - item.balance, 0)
-  const costs = rows.filter((item) => item.group !== "revenue").reduce((total, item) => total + item.balance, 0)
+  const debit = sumMoney(rows.map((item) => item.debit))
+  const credit = sumMoney(rows.map((item) => item.credit))
+  const revenue = sumMoney(rows.filter((item) => item.group === "revenue").map((item) => -item.balance))
+  const costs = sumMoney(rows.filter((item) => item.group !== "revenue").map((item) => item.balance))
   const account = rows.find((item) => item.id === selected)
   return <div className="flex min-w-0 flex-col gap-6 p-4 md:p-6">
     <PageHeading title={tax ? "Tax Payable" : profit ? "Profit & Loss" : "Trial Balance"} description="Balances calculated from posted journal entries." />

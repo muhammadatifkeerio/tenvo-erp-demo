@@ -9,6 +9,8 @@ import { ManagedRegisterPage } from "./managed-register-page"
 import { CompanyPage, SystemSettingsPage, NumberSeriesPage, CustomReportsPage, BusinessRulesPage } from "./settings-pages"
 import { HistoryPage, PrintFormsPage } from "./document-utilities"
 import { ReconciliationPage } from "./reconciliation-page"
+import { DocumentsPage } from "./documents-page"
+import { BalanceSheetPage, GeneralLedgerPage } from "./financial-reports-page"
 
 /** Routes consume the navigation registry's module IDs and page names. */
 export function renderOperationsPage(moduleId: string, page?: string) {
@@ -29,7 +31,7 @@ export function renderOperationsPage(moduleId: string, page?: string) {
     if (!page || ["Job Tracking", "Customs Clearance", "Shipment Status", "Port Operations"].includes(page)) return <JobTrackingPage title={page} />
   }
   if (moduleId === "documentation" && (!page || ["GD Filing", "Documents", "Approvals", "WeBOC / PSW"].includes(page))) {
-    return <JobTrackingPage documents title={page ?? "GD Filing"} />
+    return <DocumentsPage key={page} title={page ?? "Documents"} />
   }
   if (moduleId === "clients") {
     if (!page || page === "Clients") return <DirectoryPage />
@@ -50,6 +52,9 @@ export function renderOperationsPage(moduleId: string, page?: string) {
   }
   if (moduleId === "finance" && page === "Chart of Accounts") return <AccountsPage />
   if (moduleId === "finance" && page === "Journal Entries") return <JournalsPage />
+  if (moduleId === "finance" && page === "General Ledger") return <GeneralLedgerPage />
+  if (moduleId === "finance" && page === "Cash Movement") return <GeneralLedgerPage cash />
+  if (moduleId === "finance" && page === "Balance Sheet") return <BalanceSheetPage />
   if (moduleId === "finance" && page === "Bank Reconciliation") return <ReconciliationPage />
   if (moduleId === "finance" && page === "Trial Balance") return <FinancialStatementPage />
   if (moduleId === "finance" && page === "Profit & Loss") return <FinancialStatementPage profit />

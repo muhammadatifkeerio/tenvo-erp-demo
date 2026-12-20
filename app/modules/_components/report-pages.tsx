@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { accountGroups, accountSchema, money, today, type Workspace } from "@/lib/operations-workspace"
 import { modules, modulePath } from "@/lib/erp-navigation"
 import { PageHeading, StatStrip, Register, DetailSheet, DetailList, FormDialog, FormField, selectClass } from "./register-ui"
+import { InteractiveAnalyticsChart, type AnalyticsDataset } from "@/components/interactive-analytics-chart"
 
 type Account = Workspace["accounts"][number]
 function groupName(id: Account["group"]) { return modules.find((item) => item.id === id)?.title ?? id }
@@ -70,15 +71,26 @@ const reports = [
   { title: "Job Profitability", description: "Service fees, direct costs and estimated margin by job.", module: "reports", page: "Job Profitability", icon: ChartBarIcon },
   { title: "Aging Analysis", description: "Outstanding invoices grouped by time to due date.", module: "reports", page: "Aging Analysis", icon: ReceiptIcon },
   { title: "Client Ledger", description: "Posted invoices and advances by client and job.", module: "clients", page: "Client Ledger", icon: FileTextIcon },
+  { title: "Profit & Loss", description: "Posted revenue, direct costs and operating expenses.", module: "finance", page: "Profit & Loss", icon: ChartBarIcon },
+  { title: "Balance Sheet", description: "Asset, liability and equity balances from posted journals.", module: "finance", page: "Balance Sheet", icon: FileTextIcon },
+  { title: "Cash Movement", description: "Cash and bank inflows and outflows by period.", module: "finance", page: "Cash Movement", icon: ReceiptIcon },
+  { title: "General Ledger", description: "Posted account activity and running balances.", module: "finance", page: "General Ledger", icon: FileTextIcon },
+  { title: "Job Tracking", description: "Consignment status and operational milestones.", module: "operations", page: "Job Tracking", icon: ChartBarIcon },
+  { title: "Tax Reports", description: "Review recorded tax reports and filing progress.", module: "reports", page: "Tax Reports", icon: ReceiptIcon },
 ] as const
 
 export function ReportsPage() {
   const { workspace } = useOperationsWorkspace()
   const outstanding = workspace.invoices.filter((item) => item.status === "Issued").reduce((total, item) => total + item.amount, 0)
+  const reportDatasets: AnalyticsDataset[] = [
+    { id: "jobs", label: "Jobs by status", unit: "Jobs", data: Array.from(new Set(workspace.jobs.map((item) => item.status))).sort().map((label) => ({ label, count: workspace.jobs.filter((item) => item.status === label).length })), series: [{ key: "count", label: "Jobs" }] },
+    { id: "invoices", label: "Invoice value by status", unit: "PKR", data: Array.from(new Set(workspace.invoices.map((item) => item.status))).sort().map((label) => ({ label, amount: workspace.invoices.filter((item) => item.status === label).reduce((total, item) => total + item.amount, 0) })), series: [{ key: "amount", label: "Invoice value" }] },
+  ]
   return <div className="flex min-w-0 flex-col gap-6 p-4 md:p-6">
     <PageHeading title="Reports & Analytics" description="Explore reports built from the current workspace." />
     <StatStrip items={[{ label: "Jobs", value: String(workspace.jobs.length) }, { label: "Outstanding invoices", value: money(outstanding) },
       { label: "Recorded expenses", value: String(workspace.expenses.length) }]} />
+    <InteractiveAnalyticsChart title="Business overview" description="Switch between operational status and invoice value summaries." datasets={reportDatasets} />
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{reports.map(({ title, description, module, page, icon: Icon }) =>
       <Card key={title}><CardHeader><CardTitle className="flex items-center gap-2"><Icon className="size-5 text-primary" />{title}</CardTitle>
         <CardDescription>{description}</CardDescription></CardHeader>
@@ -98,9 +110,11 @@ export function AgingPage({ creditControl = false }: { creditControl?: boolean }
   })
   const buckets = ["Not overdue", "1–30 days", "31–60 days", "61+ days"]
   const invoice = rows.find((item) => item.id === selected)
+  const agingDataset: AnalyticsDataset = { id: "aging", label: "Outstanding amount by age", unit: "PKR", data: buckets.map((label) => ({ label, amount: rows.filter((item) => item.bucket === label).reduce((total, item) => total + item.amount, 0) })), series: [{ key: "amount", label: "Outstanding" }] }
   return <div className="flex min-w-0 flex-col gap-6 p-4 md:p-6">
     <PageHeading title={creditControl ? "Credit Control" : "Aging Analysis"} description={"Outstanding issued invoices as of " + today() + "."} />
     <StatStrip items={buckets.map((bucket) => ({ label: bucket, value: money(rows.filter((item) => item.bucket === bucket).reduce((total, item) => total + item.amount, 0)) }))} />
+    <InteractiveAnalyticsChart title="Receivables aging" description="Issued invoice balances grouped by recorded due date." datasets={[agingDataset]} />
     <Register title="Outstanding invoices" rows={rows} searchText={(item) => [item.id, item.job, item.client].join(" ")}
       statusOf={(item) => item.bucket} onSelect={(item) => setSelected(item.id)} columns={[
         { label: "Invoice", value: (item) => item.id }, { label: "Client", value: (item) => item.client },

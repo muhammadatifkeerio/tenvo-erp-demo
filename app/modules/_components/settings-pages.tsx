@@ -80,6 +80,7 @@ export function NumberSeriesPage() {
       job: workspace.jobs, invoice: workspace.invoices, expense: workspace.expenses, advance: workspace.advances,
       bill: workspace.bills, journal: workspace.journals, register: workspace.registers, report: workspace.savedReports,
       party: workspace.parties,
+      document: workspace.documentRecords,
     }
     return { id: numberPrefixes[key], name: key[0].toUpperCase() + key.slice(1), next: nextId(numberPrefixes[key], collection[key].map((item) => item.id)) }
   })

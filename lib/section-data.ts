@@ -15,6 +15,6 @@ export type Section = z.infer<typeof sectionSchema>
 
 export function statusColor(status: string) {
   if (status === "Done") return "var(--chart-2)"
-  if (status === "In Process") return "var(--chart-3)"
+  if (status === "In Process") return "var(--warning)"
   return "var(--chart-1)"
 }

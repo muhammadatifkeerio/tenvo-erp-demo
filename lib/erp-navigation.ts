@@ -4,7 +4,7 @@ export const modules = [
   { id: "documentation", title: "Documentation", subtitle: "GD / PSW", pages: ["GD Filing", "WeBOC / PSW", "Documents", "Approvals", "Print Forms", "History"] },
   { id: "clients", title: "Clients & Business", pages: ["Clients", "Client Advances", "Invoices", "Receipts", "Credit Control", "Client Ledger"] },
   { id: "expenses", title: "Expenses", subtitle: "Reimbursable", pages: ["Port & DO Charges", "Customs Duty", "Transport & Cartage", "Wharf Expenses", "Demurrage", "Adjustments"] },
-  { id: "finance", title: "Finance & Accounts", pages: ["Chart of Accounts", "Journal Entries", "Bank Reconciliation", "Financial Reports", "Trial Balance", "Profit & Loss"] },
+  { id: "finance", title: "Finance & Accounts", pages: ["Chart of Accounts", "Journal Entries", "Bank Reconciliation", "Financial Reports", "General Ledger", "Trial Balance", "Profit & Loss", "Balance Sheet", "Cash Movement"] },
   { id: "payables", title: "Payables & Vendors", pages: ["Vendors", "Bills", "Payments", "Aging Report", "Tax Payable", "Supplier Ledger"] },
   { id: "tax", title: "Tax & Compliance", pages: ["Sales Tax (SRB/PRA)", "Income Tax / WHT", "FBR Returns", "Tax Reports", "Compliance Alerts", "e-Filing Support"] },
   { id: "settings", title: "Settings & Masters", pages: ["Company Profile", "Users & Roles", "Account Series", "Business Rules", "Templates", "System Settings"] },

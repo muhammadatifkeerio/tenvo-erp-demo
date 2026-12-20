@@ -8,7 +8,9 @@ import { Input } from "@/components/ui/input"
 import { useOperationsWorkspace } from "@/components/operations-workspace-provider"
 import { numberPrefixes, billSchema, expenseSchema, invoiceSchema, expenseCategories, money, nextId, today, recordAdvance, setInvoiceStatus, setBillStatus, type Bill, type Expense, type Invoice, type Job } from "@/lib/operations-workspace"
 import { modulePath } from "@/lib/erp-navigation"
+import { jobFinancials, sumMoney } from "@/lib/operations-analytics"
 import { PageHeading, StatStrip, Register, StatusBadge, DetailSheet, DetailList, FormDialog, FormField, selectClass } from "./register-ui"
+import { InteractiveAnalyticsChart, type AnalyticsDataset } from "@/components/interactive-analytics-chart"
 
 function JobSelect({ value, onChange }: { value: string, onChange: (value: string) => void }) {
   const { workspace } = useOperationsWorkspace()
@@ -39,7 +41,7 @@ function RecordForm({ kind, onSaved }: { kind: "invoice" | "expense" | "bill" | 
       update((state) => ({ ...state, expenses: [result.data, ...state.expenses] }))
     } else if (kind === "bill") {
       const result = billSchema.safeParse({ id: nextId(numberPrefixes.bill, workspace.bills.map((item) => item.id)), job: jobId, amount, date,
-        vendor: String(form.get("vendor") ?? "").trim(), status: "Pending", account: "" })
+        vendor: String(form.get("vendor") ?? "").trim(), status: "Pending", account: "", due: form.get("due") })
       if (!result.success) { setError("Enter a vendor and complete the bill details."); return }
       update((state) => ({ ...state, bills: [result.data, ...state.bills] }))
     } else {
@@ -61,6 +63,7 @@ function RecordForm({ kind, onSaved }: { kind: "invoice" | "expense" | "bill" | 
       <FormField label="Amount (PKR)" htmlFor="record-amount"><Input key={kind === "invoice" ? jobId : kind} id="record-amount" name="amount" type="number" min="0.01" step="0.01" required defaultValue={kind === "invoice" ? job?.fee : undefined} /></FormField>
       <FormField label={kind === "invoice" ? "Due date" : "Record date"} htmlFor="record-date"><Input id="record-date" name="date" type="date" required defaultValue={today()} /></FormField>
     </div>
+    {kind === "bill" && <FormField label="Payment due date" htmlFor="bill-due"><Input id="bill-due" name="due" type="date" required defaultValue={today()} /></FormField>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex justify-end"><Button type="submit">Save {kind}</Button></div>
   </form>
@@ -83,6 +86,10 @@ export function InvoicesPage() {
   const { workspace, update } = useOperationsWorkspace()
   const [selected, setSelected] = useState<string | null>(null)
   const invoice = workspace.invoices.find((item) => item.id === selected)
+  const invoiceDatasets: AnalyticsDataset[] = [
+    { id: "status", label: "Invoice amount by status", unit: "PKR", data: Array.from(new Set(workspace.invoices.map((item) => item.status))).sort().map((label) => ({ label, amount: sum(workspace.invoices.filter((item) => item.status === label), (item) => item.amount) })), series: [{ key: "amount", label: "Invoice amount" }] },
+    { id: "due", label: "Invoice amount by due month", unit: "PKR · due dates", data: Array.from(new Set(workspace.invoices.map((item) => item.due.slice(0, 7)).filter(Boolean))).sort().map((month) => ({ label: month, amount: sum(workspace.invoices.filter((item) => item.due.startsWith(month)), (item) => item.amount) })), series: [{ key: "amount", label: "Invoice amount" }], types: ["bar", "line", "area"] },
+  ]
   function changeStatus(record: Invoice, status: Invoice["status"]) {
     update((state) => setInvoiceStatus(state, record, status))
   }
@@ -94,6 +101,7 @@ export function InvoicesPage() {
       { label: "Outstanding", value: money(sum(workspace.invoices.filter((item) => item.status === "Issued"), (item) => item.amount)) },
       { label: "Paid", value: money(sum(workspace.invoices.filter((item) => item.status === "Paid"), (item) => item.amount)) },
     ]} />
+    <InteractiveAnalyticsChart title="Invoice analysis" description="Compare recorded invoice value by status or due month." datasets={invoiceDatasets} />
     <Register title="Invoice register" rows={workspace.invoices} searchText={(item) => [item.id, item.job, jobLabel(workspace.jobs, item.job)].join(" ")}
       statusOf={(item) => item.status} onSelect={(item) => setSelected(item.id)} columns={[
         { label: "Invoice", value: (item) => item.id }, { label: "Client", value: (item) => jobLabel(workspace.jobs, item.job) },
@@ -113,6 +121,10 @@ export function ExpensesPage({ category }: { category?: string }) {
   const { workspace } = useOperationsWorkspace()
   const [selected, setSelected] = useState<Expense | null>(null)
   const rows = workspace.expenses.filter((item) => !category || item.category === category)
+  const expenseDatasets: AnalyticsDataset[] = [
+    { id: "category", label: "Charges by category", unit: "PKR", data: Array.from(new Set(rows.map((item) => item.category))).sort().map((label) => ({ label, amount: sum(rows.filter((item) => item.category === label), (item) => item.amount) })), series: [{ key: "amount", label: "Charges" }] },
+    { id: "treatment", label: "Charges by treatment", unit: "PKR", data: Array.from(new Set(rows.map((item) => item.kind))).sort().map((label) => ({ label, amount: sum(rows.filter((item) => item.kind === label), (item) => item.amount) })), series: [{ key: "amount", label: "Charges" }] },
+  ]
   return <div className="flex min-w-0 flex-col gap-6 p-4 md:p-6">
     <PageHeading title={category ?? "Reimbursable Expenses"} description="Track job-linked charges and distinguish client reimbursements from direct costs." action={<AddRecord kind="expense" label="Record expense" />} />
     <StatStrip items={[
@@ -121,6 +133,7 @@ export function ExpensesPage({ category }: { category?: string }) {
       { label: "Direct costs", value: money(sum(rows.filter((item) => item.kind === "Direct cost"), (item) => item.amount)) },
       { label: "Total charges", value: money(sum(rows, (item) => item.amount)) },
     ]} />
+    <InteractiveAnalyticsChart title="Expense analysis" description="Compare recorded charges by category or accounting treatment." datasets={expenseDatasets} />
     <Register title="Expense register" rows={rows} searchText={(item) => [item.id, item.job, item.vendor, item.category].join(" ")}
       statusOf={(item) => item.kind} onSelect={setSelected} columns={[
         { label: "Expense", value: (item) => item.id }, { label: "Job", value: (item) => item.job },
@@ -138,12 +151,26 @@ export function BillsPage({ view = "Bills" }: { view?: "Bills" | "Payments" | "S
   const { workspace, update } = useOperationsWorkspace()
   const [selected, setSelected] = useState<string | null>(null)
   const [costAccount, setCostAccount] = useState("")
+  const [allocation, setAllocation] = useState("")
+  const [category, setCategory] = useState<Expense["category"] | "">("")
+  const [treatment, setTreatment] = useState<Expense["kind"] | "">("")
   const bill = workspace.bills.find((item) => item.id === selected)
-  const rows = workspace.bills.filter((item) => view === "Payments" ? item.status === "Paid" : view === "Aging Report" ? item.status !== "Paid" : true)
+  const rows = workspace.bills.filter((item) => view === "Payments" ? item.status === "Paid" : view === "Aging Report" ? item.status === "Approved" : true)
+  const billDatasets: AnalyticsDataset[] = [
+    { id: "status", label: "Bill value by status", unit: "PKR", data: Array.from(new Set(rows.map((item) => item.status))).sort().map((label) => ({ label, amount: sum(rows.filter((item) => item.status === label), (item) => item.amount) })), series: [{ key: "amount", label: "Bill value" }] },
+    { id: "due", label: "Bill value by due month", unit: "PKR · due dates", data: Array.from(new Set(rows.map((item) => item.due?.slice(0, 7) ?? "").filter(Boolean))).sort().map((month) => ({ label: month, amount: sum(rows.filter((item) => item.due?.startsWith(month)), (item) => item.amount) })), series: [{ key: "amount", label: "Bill value" }], types: ["bar", "line", "area"] },
+  ]
+  function age(bill: Bill) {
+    if (!bill.due) return "Due date not recorded"
+    const days = Math.floor((Date.parse(today() + "T00:00:00Z") - Date.parse(bill.due + "T00:00:00Z")) / 86400000)
+    return !Number.isFinite(days) ? "Due date not recorded" : days <= 0 ? "Not overdue" : days <= 30 ? "1–30 days" : days <= 60 ? "31–60 days" : "61+ days"
+  }
   function changeStatus(record: Bill, status: Bill["status"]) {
     const account = costAccount || record.account
     if (!account) return
-    update((state) => setBillStatus(state, record, status, account))
+    const allocated = allocation === "new" && category && treatment ? { category, kind: treatment }
+      : allocation && allocation !== "new" ? { expense: allocation } : undefined
+    update((state) => setBillStatus(state, record, status, account, status === "Approved" ? allocated : undefined))
   }
   return <div className="flex min-w-0 flex-col gap-6 p-4 md:p-6">
     <PageHeading title={view === "Bills" ? "Vendor Bills" : view} description="Review supplier charges and their payment status."
@@ -155,14 +182,22 @@ export function BillsPage({ view = "Bills" }: { view?: "Bills" | "Payments" | "S
       { label: "Approved", value: money(sum(workspace.bills.filter((item) => item.status === "Approved"), (item) => item.amount)) },
       { label: "Paid", value: money(sum(workspace.bills.filter((item) => item.status === "Paid"), (item) => item.amount)) },
     ]} />
+    <InteractiveAnalyticsChart title={`${view} analysis`} description="Compare recorded supplier bill value by status or due month." datasets={billDatasets} />
+    {view === "Aging Report" && <StatStrip items={["Not overdue", "1–30 days", "31–60 days", "61+ days", "Due date not recorded"].map((bucket) =>
+      ({ label: bucket, value: money(sumMoney(rows.filter((item) => age(item) === bucket).map((item) => item.amount))) }))} />}
     <Register title={view === "Bills" ? "Vendor bill register" : view} rows={rows} searchText={(item) => [item.id, item.job, item.vendor].join(" ")}
-      statusOf={(item) => item.status} onSelect={(item) => { setCostAccount(item.account); setSelected(item.id) }} columns={[
+    statusOf={(item) => item.status} onSelect={(item) => {
+      setCostAccount(item.account); setAllocation(""); setCategory(""); setTreatment(""); setSelected(item.id)
+    }} columns={[
         { label: "Bill", value: (item) => item.id }, { label: "Vendor", value: (item) => item.vendor }, { label: "Job", value: (item) => item.job },
-        { label: "Date", value: (item) => item.date }, { label: "Amount", value: (item) => money(item.amount) }, { label: "Status", value: (item) => <StatusBadge status={item.status} /> },
+        { label: view === "Aging Report" ? "Age" : "Date", value: (item) => view === "Aging Report" ? age(item) : item.date },
+        { label: "Amount", value: (item) => money(item.amount) }, { label: "Status", value: (item) => <StatusBadge status={item.status} /> },
       ]} />
     {bill && <DetailSheet open onClose={() => setSelected(null)} title={bill.id} description="Vendor bill">
       <StatusBadge status={bill.status} />
-      <DetailList items={[{ label: "Vendor", value: bill.vendor }, { label: "Job", value: bill.job }, { label: "Date", value: bill.date }, { label: "Amount", value: money(bill.amount) }]} />
+      <DetailList items={[{ label: "Vendor", value: bill.vendor }, { label: "Job", value: bill.job }, { label: "Date", value: bill.date },
+        { label: "Due date", value: bill.due || "Not recorded" }, { label: "Amount", value: money(bill.amount) },
+        { label: "Expense reference", value: bill.expense || "Not linked" }]} />
       {bill.status === "Pending" && <>
         <FormField label="Cost account" htmlFor="bill-cost-account">
           <select id="bill-cost-account" className={selectClass} value={costAccount} onChange={(event) => setCostAccount(event.target.value)}>
@@ -171,7 +206,20 @@ export function BillsPage({ view = "Bills" }: { view?: "Bills" | "Payments" | "S
               .map((account) => <option key={account.id} value={account.id}>{account.id} · {account.name}</option>)}
           </select>
         </FormField>
-        <Button disabled={!costAccount} onClick={() => changeStatus(bill, "Approved")}>Approve bill</Button>
+        <FormField label="Job cost allocation" htmlFor="bill-allocation"><select id="bill-allocation" className={selectClass} value={allocation} onChange={(event) => setAllocation(event.target.value)}>
+          <option value="">Select allocation</option><option value="new">Create expense</option>
+          {workspace.expenses.filter((item) => item.job === bill.job && item.vendor === bill.vendor && item.amount === bill.amount &&
+            !workspace.bills.some((other) => other.expense === item.id)).map((item) => <option key={item.id} value={item.id}>{item.id} · {item.category}</option>)}
+        </select></FormField>
+        {allocation === "new" && <>
+          <FormField label="Expense category" htmlFor="bill-category"><select id="bill-category" className={selectClass} value={category}
+            onChange={(event) => setCategory(event.target.value as Expense["category"] | "")}><option value="">Select category</option>
+            {expenseCategories.map((item) => <option key={item}>{item}</option>)}</select></FormField>
+          <FormField label="Cost treatment" htmlFor="bill-treatment"><select id="bill-treatment" className={selectClass} value={treatment}
+            onChange={(event) => setTreatment(event.target.value as Expense["kind"] | "")}><option value="">Select treatment</option>
+            <option>Direct cost</option><option>Reimbursable</option></select></FormField>
+        </>}
+        <Button disabled={!costAccount || !allocation || (allocation === "new" && (!category || !treatment))} onClick={() => changeStatus(bill, "Approved")}>Approve bill</Button>
       </>}
       {bill.status === "Approved" && <Button onClick={() => changeStatus(bill, "Paid")}>Mark as paid</Button>}
     </DetailSheet>}
@@ -215,6 +263,7 @@ export function AdvancesPage() {
   const { workspace } = useOperationsWorkspace()
   const [selected, setSelected] = useState<string | null>(null)
   const advance = workspace.advances.find((item) => item.id === selected)
+  const advanceDataset: AnalyticsDataset = { id: "advances", label: "Advances by job", unit: "PKR", data: Array.from(new Set(workspace.advances.map((item) => item.job))).map((job) => ({ label: job, amount: sum(workspace.advances.filter((item) => item.job === job), (item) => item.amount) })), series: [{ key: "amount", label: "Advances" }] }
   return <div className="flex min-w-0 flex-col gap-6 p-4 md:p-6">
     <PageHeading title="Client Advances" description="Track funds received against individual consignments."
       action={<AddRecord kind="advance" label="Record advance" />} />
@@ -222,6 +271,7 @@ export function AdvancesPage() {
       { label: "Advances", value: String(workspace.advances.length) },
       { label: "Total received", value: money(sum(workspace.advances, (item) => item.amount)) },
     ]} />
+    <InteractiveAnalyticsChart title="Advance distribution" description="Recorded client advances grouped by consignment." datasets={[advanceDataset]} />
     <Register title="Advance register" rows={workspace.advances} searchText={(item) => [item.id, item.job, jobLabel(workspace.jobs, item.job)].join(" ")}
       onSelect={(item) => setSelected(item.id)} columns={[
         { label: "Reference", value: (item) => item.id }, { label: "Client", value: (item) => jobLabel(workspace.jobs, item.job) },
@@ -235,36 +285,39 @@ export function AdvancesPage() {
   </div>
 }
 
-type ProfitRow = { id: string, job: Job, direct: number, reimbursable: number, margin: number }
 export function ProfitabilityPage() {
   const { workspace } = useOperationsWorkspace()
-  const [selected, setSelected] = useState<ProfitRow | null>(null)
-  const rows: ProfitRow[] = workspace.jobs.map((job) => {
-    const expenses = workspace.expenses.filter((item) => item.job === job.id)
-    const direct = sum(expenses.filter((item) => item.kind === "Direct cost"), (item) => item.amount)
-    const reimbursable = sum(expenses.filter((item) => item.kind === "Reimbursable"), (item) => item.amount)
-    return { id: job.id, job, direct, reimbursable, margin: job.fee - direct }
-  })
+  const [selected, setSelected] = useState("")
+  const rows = workspace.jobs.map((job) => ({ id: job.id, ...jobFinancials(workspace, job) }))
+  const record = rows.find((item) => item.id === selected)
+  const profitabilityDatasets: AnalyticsDataset[] = [
+    { id: "costs", label: "Fees and direct costs", unit: "PKR", data: rows.map((item) => ({ label: item.id, fees: item.expected, costs: item.direct })), series: [{ key: "fees", label: "Service fees" }, { key: "costs", label: "Direct costs" }], types: ["bar", "line", "area"] },
+    { id: "reimbursable", label: "Reimbursable charges", unit: "PKR", data: rows.map((item) => ({ label: item.id, amount: item.reimbursable })), series: [{ key: "amount", label: "Reimbursable" }] },
+  ]
   return <div className="flex min-w-0 flex-col gap-6 p-4 md:p-6">
     <PageHeading title="Job Profitability" description="Compare service fees with direct costs. Reimbursable charges are shown separately."
       action={<Link className={buttonVariants({ variant: "outline" })} href={modulePath("operations", "Job Tracking")}>Job tracking</Link>} />
     <StatStrip items={[
-      { label: "Service fees", value: money(sum(rows, (item) => item.job.fee)) },
-      { label: "Direct costs", value: money(sum(rows, (item) => item.direct)) },
-      { label: "Estimated margin", value: money(sum(rows, (item) => item.margin)) },
-      { label: "Reimbursable", value: money(sum(rows, (item) => item.reimbursable)) },
+      { label: "Service fees", value: money(sumMoney(rows.map((item) => item.expected))) },
+      { label: "Direct costs", value: money(sumMoney(rows.map((item) => item.direct))) },
+      { label: "Estimated margin", value: money(sumMoney(rows.map((item) => item.gross))) },
+      { label: "Reimbursable", value: money(sumMoney(rows.map((item) => item.reimbursable))) },
     ]} />
+    <InteractiveAnalyticsChart title="Job financial analysis" description="Review service fees and costs or reimbursable charges by job." datasets={profitabilityDatasets} />
     <Register title="Job profitability register" rows={rows} searchText={(item) => [item.id, item.job.client, item.job.port].join(" ")}
-      statusOf={(item) => item.job.status} onSelect={setSelected} columns={[
+      statusOf={(item) => item.job.status} onSelect={(item) => setSelected(item.id)} columns={[
         { label: "Job", value: (item) => item.id }, { label: "Client", value: (item) => item.job.client },
         { label: "Service fee", value: (item) => money(item.job.fee) }, { label: "Direct costs", value: (item) => money(item.direct) },
-        { label: "Estimated margin", value: (item) => money(item.margin) },
+        { label: "Estimated margin", value: (item) => money(item.gross) },
+        { label: "Margin %", value: (item) => item.margin === null ? "—" : item.margin.toFixed(1) + "%" },
       ]} />
-    {selected && <DetailSheet open onClose={() => setSelected(null)} title={selected.id} description="Job cost breakdown">
-      <DetailList items={[{ label: "Client", value: selected.job.client }, { label: "Service fee", value: money(selected.job.fee) },
-        { label: "Direct costs", value: money(selected.direct) }, { label: "Estimated margin", value: money(selected.margin) },
-        { label: "Reimbursable charges", value: money(selected.reimbursable) }]} />
-      <Button variant="outline" onClick={() => setSelected(null)}>Close breakdown</Button>
+    {record && <DetailSheet open onClose={() => setSelected("")} title={record.id} description="Job cost breakdown">
+      <DetailList items={[{ label: "Client", value: record.job.client }, { label: "Service fee", value: money(record.expected) },
+        { label: "Direct costs", value: money(record.direct) }, { label: "Estimated margin", value: money(record.gross) },
+        { label: "Reimbursable charges", value: money(record.reimbursable) }, { label: "Invoiced", value: money(record.invoiced) },
+        { label: "Received", value: money(record.received) }, { label: "Outstanding", value: money(record.outstanding) },
+        { label: "Client advances", value: money(record.advances) }]} />
+      <Link className={buttonVariants({ variant: "outline" })} href={modulePath("operations", "Job Tracking")}>Open job tracking</Link>
     </DetailSheet>}
   </div>
 }

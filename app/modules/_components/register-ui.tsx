@@ -2,7 +2,8 @@
 
 import { isValidElement, useMemo, useState, type ReactNode } from "react"
 import { MagnifyingGlassIcon, ArrowRightIcon, ArrowsDownUpIcon, DownloadSimpleIcon, CaretLeftIcon, CaretRightIcon, TrayIcon } from "@phosphor-icons/react"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
+export { StatStrip } from "@/components/workspace-stats"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -21,23 +22,11 @@ export function PageHeading({ title, description, action }: { title: string, des
   </div>
 }
 
-export function StatStrip({ items }: { items: { label: string, value: string, detail?: string }[] }) {
-  return <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-    {items.map((item) => <Card key={item.label} className="gap-1 py-4">
-      <CardContent className="space-y-1 px-4">
-        <p className="text-sm text-muted-foreground">{item.label}</p>
-        <p className="text-xl font-semibold tracking-tight tabular-nums">{item.value}</p>
-        {item.detail && <p className="text-xs text-muted-foreground">{item.detail}</p>}
-      </CardContent>
-    </Card>)}
-  </div>
-}
-
 export function StatusBadge({ status }: { status: string }) {
   const tone = ["Paid", "Delivered", "Approved", "Posted", "Reconciled", "Filed", "Active", "Resolved", "Reviewed"].includes(status)
     ? "bg-positive/15 text-positive"
     : ["Documents Pending", "Pending", "Draft"].includes(status)
-      ? "bg-chart-3/15 text-chart-3"
+      ? "bg-warning/15 text-warning"
       : "bg-primary/15 text-primary"
   return <Badge variant="secondary" className={tone}>{status}</Badge>
 }

@@ -8,11 +8,25 @@ import { registerRecordSchema } from "@/lib/operations-registers"
  * Owns the operations contracts and seed data. Module views share these records through
  * OperationsWorkspaceProvider. Extend the schema and seed together when adding a workflow.
  */
-export const jobStatuses = ["New", "Documents Pending", "In Clearance", "Customs Exam", "Delivered"] as const
+export const jobStatuses = ["New", "Documents Pending", "In Clearance", "Customs Exam", "Delivered", "Closed"] as const
 export const documentTypes = ["Bill of lading", "Commercial invoice", "Packing list", "Goods declaration"] as const
+export const shipmentSchema = z.object({
+  shipper: z.string().default(""), consignee: z.string().default(""), carrier: z.string().default(""),
+  vessel: z.string().default(""), voyage: z.string().default(""), container: z.string().default(""),
+  cargo: z.string().default(""), destination: z.string().default(""), assignee: z.string().default(""),
+  deliveryOrder: z.string().default(""), due: z.string().default(""),
+  milestones: z.array(z.object({ name: z.string().min(1), date: z.string().min(1) })).default([]),
+}).prefault({})
+export const documentRecordSchema = z.object({
+  id: z.string().min(1), job: z.string().min(1), title: z.string().min(1),
+  category: z.enum([...documentTypes, "Delivery order", "Certificate", "Other"]),
+  status: z.enum(["Draft", "Pending", "Submitted", "Approved", "Rejected", "Completed"]),
+  expiry: z.string().default(""), externalReference: z.string().default(""), notes: z.string().default(""),
+  versions: z.array(z.object({ name: z.string(), type: z.string(), data: z.string(), date: z.string() })).default([]),
+})
 export const expenseCategories = ["Port & DO Charges", "Customs Duty", "Transport & Cartage", "Wharf Expenses", "Demurrage", "Adjustments"] as const
 export const numberPrefixes = {
-  job: "JOB", invoice: "INV", expense: "EXP", advance: "ADV", bill: "BILL", journal: "JRN", register: "REG", report: "RPT", party: "PTY",
+  job: "JOB", invoice: "INV", expense: "EXP", advance: "ADV", bill: "BILL", journal: "JRN", register: "REG", report: "RPT", party: "PTY", document: "DOC",
 } as const
 
 export const jobSchema = z.object({
@@ -25,7 +39,9 @@ export const jobSchema = z.object({
   bl: z.string(),
   direction: z.enum(["Import", "Export"]),
   notes: z.string(),
+  createdOn: z.string().default(""),
   documents: z.array(z.enum(documentTypes)),
+  shipment: shipmentSchema,
 })
 export const invoiceSchema = z.object({
   id: z.string(), job: z.string(), amount: z.number().nonnegative(),
@@ -40,6 +56,7 @@ export const advanceSchema = z.object({ id: z.string(), job: z.string(), amount:
 export const billSchema = z.object({
   id: z.string(), job: z.string(), vendor: z.string(), amount: z.number().positive(),
   status: z.enum(["Pending", "Approved", "Paid"]), date: z.string(), account: z.string().default(""),
+  due: z.string().optional(), expense: z.string().optional(),
 })
 export const accountSchema = z.object({
   id: z.string().min(1), name: z.string().min(1),
@@ -67,6 +84,7 @@ export const reconciliationSchema = z.object({
 export const partySchema = z.object({
   id: z.string().min(1), kind: z.enum(["Client", "Vendor"]), name: z.string().min(1),
   contact: z.string(), email: z.string(), phone: z.string(), address: z.string(),
+  creditLimit: z.number().nonnegative().optional(), pricingNotes: z.string().optional(),
 })
 export const accountGroups = [
   { id: "assets", start: 1000 }, { id: "liabilities", start: 2000 },
@@ -80,12 +98,16 @@ export const workspaceSchema = z.object({
   company: z.array(companySchema).max(1).default([]), savedReports: z.array(savedReportSchema).default([]),
   reconciliations: z.array(reconciliationSchema).default([]),
   parties: z.array(partySchema).default([]),
+  documentRecords: z.array(documentRecordSchema).default([]),
 }).superRefine((workspace, context) => {
   const jobIds = new Set(workspace.jobs.map((job) => job.id))
-  for (const records of [workspace.jobs, workspace.invoices, workspace.expenses, workspace.advances, workspace.bills, workspace.accounts, workspace.journals, workspace.registers, workspace.company, workspace.savedReports, workspace.reconciliations, workspace.parties]) {
+  for (const records of [workspace.jobs, workspace.invoices, workspace.expenses, workspace.advances, workspace.bills, workspace.accounts, workspace.journals, workspace.registers, workspace.company, workspace.savedReports, workspace.reconciliations, workspace.parties, workspace.documentRecords]) {
     if (new Set(records.map((record) => record.id)).size !== records.length) {
       context.addIssue({ code: "custom", message: "Record references must be unique." })
     }
+  }
+  if (workspace.documentRecords.some((record) => !jobIds.has(record.job))) {
+    context.addIssue({ code: "custom", message: "Documents must reference an existing job." })
   }
   if (new Set(workspace.parties.map((party) => party.kind + ":" + party.name.toLowerCase())).size !== workspace.parties.length) {
     context.addIssue({ code: "custom", message: "Directory names must be unique within each type." })
@@ -98,6 +120,12 @@ export const workspaceSchema = z.object({
   const accountIds = new Set(workspace.accounts.map((account) => account.id))
   if (workspace.bills.some((bill) => bill.account && !accountIds.has(bill.account))) {
     context.addIssue({ code: "custom", message: "Bill cost accounts must exist in the chart." })
+  }
+  const allocated = workspace.bills.filter((bill) => bill.expense)
+  if (new Set(allocated.map((bill) => bill.expense)).size !== allocated.length ||
+    allocated.some((bill) => !workspace.expenses.some((expense) => expense.id === bill.expense &&
+      expense.job === bill.job && expense.vendor === bill.vendor && expense.amount === bill.amount))) {
+    context.addIssue({ code: "custom", message: "Bill allocations must reference a matching, unallocated expense." })
   }
   if (workspace.journals.some((journal) => journal.lines.some((line) => !accountIds.has(line.account)))) {
     context.addIssue({ code: "custom", message: "Every journal line must reference an existing account." })
@@ -114,6 +142,7 @@ export type Bill = z.infer<typeof billSchema>
 export type Journal = z.infer<typeof journalSchema>
 export type Workspace = z.infer<typeof workspaceSchema>
 export type WorkspaceSnapshot = { workspace: Workspace, revision: number }
+export type DocumentRecord = z.infer<typeof documentRecordSchema>
 
 export function money(value: number) {
   return "PKR " + new Intl.NumberFormat("en-PK", { maximumFractionDigits: 2 }).format(value)
@@ -132,10 +161,10 @@ export function today() {
 // Posting accounts follow the chart's canonical codes.
 const postingAccounts = { cash: "1010", receivables: "1020", clientAdvances: "2020", agencyRevenue: "4010" } as const
 
-function appendPosting(workspace: Workspace, source: string, memo: string, debit: string, credit: string, amount: number) {
+function appendPosting(workspace: Workspace, source: string, memo: string, debit: string, credit: string, amount: number, date = today()) {
   if (workspace.journals.some((entry) => entry.source === source)) return workspace
   const entry: Journal = {
-    id: nextId(numberPrefixes.journal, workspace.journals.map((item) => item.id)), date: today(), memo, status: "Posted",
+    id: nextId(numberPrefixes.journal, workspace.journals.map((item) => item.id)), date, memo, status: "Posted",
     reversalOf: "", source,
     lines: [{ account: debit, side: "Debit", amount }, { account: credit, side: "Credit", amount }],
   }
@@ -156,11 +185,20 @@ export function setInvoiceStatus(workspace: Workspace, invoice: Invoice, status:
 export function recordAdvance(workspace: Workspace, job: string, amount: number, date: string): Workspace {
   const id = nextId(numberPrefixes.advance, workspace.advances.map((item) => item.id))
   const next = { ...workspace, advances: [{ id, job, amount, date }, ...workspace.advances] }
-  return appendPosting(next, id + ":receipt", "Client advance " + id, postingAccounts.cash, postingAccounts.clientAdvances, amount)
+  return appendPosting(next, id + ":receipt", "Client advance " + id, postingAccounts.cash, postingAccounts.clientAdvances, amount, date)
 }
 
-export function setBillStatus(workspace: Workspace, bill: Bill, status: Bill["status"], account: string): Workspace {
+export function setBillStatus(workspace: Workspace, bill: Bill, status: Bill["status"], account: string,
+  allocation?: { expense: string } | { category: Expense["category"], kind: Expense["kind"] }): Workspace {
   let next = { ...workspace, bills: workspace.bills.map((item) => item.id === bill.id ? { ...item, status, account } : item) }
+  if (status === "Approved" && allocation) {
+    const expenseId = "expense" in allocation ? allocation.expense : nextId(numberPrefixes.expense, workspace.expenses.map((item) => item.id))
+    if (!("expense" in allocation)) {
+      next = { ...next, expenses: [{ id: expenseId, job: bill.job, vendor: bill.vendor, amount: bill.amount,
+        date: bill.date, category: allocation.category, kind: allocation.kind }, ...next.expenses] }
+    }
+    next = { ...next, bills: next.bills.map((item) => item.id === bill.id ? { ...item, expense: expenseId } : item) }
+  }
   if (status === "Approved" || status === "Paid") {
     next = appendPosting(next, bill.id + ":approval", "Vendor bill " + bill.id, account, "2010", bill.amount)
   }
@@ -173,6 +211,8 @@ export function setBillStatus(workspace: Workspace, bill: Bill, status: Bill["st
 const jobs: Job[] = operations.consignments.map((item) => ({
   id: item.job, client: item.client, gd: item.gd, port: item.port,
   status: jobSchema.shape.status.parse(item.status),
+  createdOn: "",
+  shipment: shipmentSchema.parse({}),
   fee: Number(item.fee.replace(/[^0-9.]/g, "")),
   bl: "", direction: item.gd.includes("EXP") ? "Export" : "Import", notes: "",
   documents: item.status === "Documents Pending" ? ["Bill of lading"] : [...documentTypes],
@@ -212,6 +252,7 @@ export function createOperationsWorkspace(): Workspace {
     savedReports: [],
     reconciliations: [],
     parties: [],
+    documentRecords: [],
   }
 }
 

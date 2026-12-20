@@ -8,10 +8,10 @@ The folded T is an original, single-ink mark. The master is in `public/brand/mar
 
 ## Interface
 
-The theme tokens live in `app/globals.css`. Dark mode is the default. Near-black midnight surfaces carry a subtle violet undertone. Slightly lighter cards separate the workspace from the navigation, which shares one deep tone across the sidebar and top bar. Muted lavender identifies actions and focus. Light mode remains available with porcelain surfaces and indigo accents. Chart colors are reserved for distinguishing series. Both light and dark themes share the same token names.
+The theme tokens live in `app/globals.css`. Dark mode is the default. Midnight Indigo (#222B55) carries the sidebar and header. Electric Indigo (#635BFF) marks the Tenvo identity, primary actions and selection. Fresh Teal (#14B8A6) identifies secondary actions and positive data. Coral Pink (#FB7185), Warm Amber (#F5B942) and Soft Violet (#A78BFA) distinguish highlights, attention and insight series. The workspace remains the darkest region, with subtly indigo-tinted surfaces. Light mode derives accessible text and data shades from the same palette.
 
 Geist is used for headings and Inter for interface text. Keep numbers tabular, maintain clear alignment, and use the existing shared UI components for controls and surfaces.
 
 ## References
 
-The palette draws on the restrained blue accents of [financial dashboards](https://dribbble.com/shots/26730206--Overview-SaaS-Financial-Dashboard-Light-Mode) and the indigo used in [Stripe Dashboard](https://www.designmdpro.app/websites/stripe-dashboard). The Tenvo mark and palette are original.
+The visual hierarchy draws on [SAP Fiori overview cards](https://www.sap.com/design-system/fiori-design-web/v1-136/page-types/floorplans/overview-page-ovp/overview-page-card), [logistics dashboard work on Dribbble](https://dribbble.com/shots/27389630-Enterprise-Logistics-Web-Dashboard), and [finance interfaces on Mobbin](https://mobbin.com/explore/web/screens/finance-dashboard). The Tenvo mark and palette are original. Clearflow is the workspace name.

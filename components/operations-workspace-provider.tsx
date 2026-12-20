@@ -7,7 +7,7 @@ import { workspaceSchema, type Workspace, type WorkspaceSnapshot } from "@/lib/o
 
 type Activity = { id: string, kind: string, reference: string, action: string, occurred: string }
 const browserKey = "tenvo-workspace-v1"
-const recordKinds = ["jobs", "invoices", "expenses", "advances", "bills", "accounts", "journals", "registers", "company", "savedReports", "reconciliations", "parties"] as const
+const recordKinds = ["jobs", "invoices", "expenses", "advances", "bills", "accounts", "journals", "registers", "company", "savedReports", "reconciliations", "parties", "documentRecords"] as const
 
 /**
  * SOT_KEYWORDS: operations-workspace-state
